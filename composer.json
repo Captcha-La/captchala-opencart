@@ -1,0 +1,27 @@
+{
+    "name": "captchala/opencart",
+    "description": "CaptchaLa CAPTCHA extension for OpenCart 4.x (build-time manifest for the bundled SDK).",
+    "type": "library",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://captcha.la/",
+    "support": {
+        "email": "supply@captcha.la"
+    },
+    "authors": [
+        {
+            "name": "CaptchaLa",
+            "email": "supply@captcha.la",
+            "homepage": "https://captcha.la/"
+        }
+    ],
+    "require": {
+        "php": ">=8.0",
+        "captchala/captchala-php": "^1.2.8"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

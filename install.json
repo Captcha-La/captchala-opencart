@@ -1,0 +1,7 @@
+{
+    "name": "CaptchaLa",
+    "description": "CaptchaLa CAPTCHA for OpenCart 4. Protects the forms selected under System > Settings > Option > Captcha (register, guest checkout, reviews, returns, contact, blog comments) with a server-issued token and server-side validation.",
+    "version": "1.0.1",
+    "author": "CaptchaLa",
+    "link": "https://captcha.la"
+}

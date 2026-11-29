@@ -1,0 +1,135 @@
+{#
+  CaptchaLa CAPTCHA — OpenCart catalog (storefront) widget.
+
+  Copyright (C) 2026 CaptchaLa <supply@captcha.la>
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  `markup` is built by Captchala\Cms\Widget::renderParts(): the widget
+  <div data-captchala ...> plus the hidden <input name="captchala_token">.
+  Every attribute value in it is escaped by the SDK, so it is output raw.
+
+  OpenCart 4 submits its forms over AJAX (data-oc-toggle="ajax" or a
+  form-specific handler), so the widget does not submit the form itself:
+  after a pass it fires a normal submit event that OpenCart's handler
+  picks up. When the response keeps the visitor on the page, the used pass
+  token is cleared and a fresh server token is fetched for the next try.
+#}
+<div class="mb-3 captchala-wrapper" id="input-captcha">
+  <div class="captchala-widget" style="max-width: 332px;">{{ markup|raw }}</div>
+  <div id="error-captcha" class="invalid-feedback"></div>
+  <small class="text-muted captchala-powered-by">{{ text_powered_by }}</small>
+</div>
+<script src="{{ loader_url }}" defer></script>
+<script>
+(function () {
+  var id = {{ element_id|json_encode|raw }};
+  var refreshUrl = {{ refresh|json_encode|raw }};
+
+  function findSubmit(form) {
+    var sels = ['button[type=submit]', 'input[type=submit]', 'button:not([type])'];
+    for (var i = 0; i < sels.length; i++) {
+      var b = form.querySelector(sels[i]);
+      if (b) { return b; }
+    }
+    return null;
+  }
+
+  function boot() {
+    var el = document.getElementById(id);
+    if (!el || el.getAttribute('data-captchala-bound') === '1') { return; }
+    if (!window.loadCaptchala) { setTimeout(boot, 50); return; }
+    el.setAttribute('data-captchala-bound', '1');
+
+    var form = el.closest('form');
+    if (!form) { return; }
+    var hidden = form.querySelector('input[name="captchala_token"]');
+    var product = el.getAttribute('data-product') || 'bind';
+    var bindMode = product === 'bind' || product === 'popup';
+    var btn = findSubmit(form);
+
+    window.loadCaptchala(function () {
+      if (!window.Captchala || !window.Captchala.init) { console.error('[captchala] SDK missing'); return; }
+      var cfg = {
+        appKey: el.getAttribute('data-app-key'),
+        serverToken: el.getAttribute('data-server-token'),
+        action: el.getAttribute('data-action'),
+        product: product
+      };
+      var lang = el.getAttribute('data-lang');
+      if (lang) { cfg.lang = lang; }
+
+      var wantSubmit = false;
+      var pending = false;
+
+      function send() {
+        wantSubmit = false;
+        pending = true;
+        if (form.requestSubmit) {
+          if (btn && btn.form === form && (btn.type === 'submit')) { form.requestSubmit(btn); } else { form.requestSubmit(); }
+        } else if (window.jQuery) {
+          window.jQuery(form).trigger('submit');
+        } else {
+          HTMLFormElement.prototype.submit.call(form);
+        }
+      }
+
+      var inst = window.Captchala.init(cfg).onSuccess(function (res) {
+        if (hidden) { hidden.value = res ? (res.token || '') : ''; }
+        if (bindMode || wantSubmit) { setTimeout(send, 50); }
+      }).onError(function (err) {
+        wantSubmit = false;
+        console.error('[captchala] challenge error', err);
+      });
+
+      if (bindMode && btn) {
+        inst.bindTo(btn);
+      } else {
+        inst.appendTo('#' + id);
+      }
+
+      // A submit without a pass token (Enter key, other buttons) starts the
+      // challenge instead and submits once it passes.
+      form.addEventListener('submit', function (e) {
+        if (hidden && hidden.value) { return; }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        wantSubmit = true;
+        inst.verify();
+      }, true);
+
+      // The AJAX response kept the visitor on the page: the pass token has
+      // been used, so get a new server token for the next attempt.
+      if (window.jQuery) {
+        window.jQuery(document).ajaxComplete(function (ev, xhr) {
+          if (!pending) { return; }
+          pending = false;
+          var j = xhr ? xhr.responseJSON : null;
+          if (j && j.redirect) { return; }
+          if (hidden) { hidden.value = ''; }
+          var sep = refreshUrl.indexOf('?') === -1 ? '?' : '&';
+          fetch(refreshUrl + sep + 'action=' + encodeURIComponent(cfg.action), { credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (t) {
+              if (!t || !t.server_token) { return; }
+              inst.reset();
+              inst.setServerToken(t.server_token);
+            })
+            .catch(function (e) { console.error('[captchala] token refresh failed', e); });
+        });
+      }
+    }, function (e) { console.error('[captchala] loader error', e); });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
