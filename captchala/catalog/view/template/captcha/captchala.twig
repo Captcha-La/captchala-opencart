@@ -81,6 +81,11 @@
 
       var inst = window.Captchala.init(cfg).onSuccess(function (res) {
         if (hidden) { hidden.value = res ? (res.token || '') : ''; }
+        // A new pass replaces the one the server refused: drop the old message.
+        var msg = document.getElementById('error-captcha');
+        if (msg) { msg.classList.remove('d-block'); msg.innerHTML = ''; }
+        var box = document.getElementById('input-captcha');
+        if (box) { box.classList.remove('is-invalid'); }
         if (bindMode || wantSubmit) { setTimeout(send, 50); }
       }).onError(function (err) {
         wantSubmit = false;
@@ -93,10 +98,16 @@
         inst.appendTo('#' + id);
       }
 
+      // Next attempt with a fresh server token (an embedded bar checks again).
+      function restart(serverToken) {
+        if (serverToken) { inst.setServerToken(serverToken); }
+        inst.reset();
+      }
+
       // A submit without a pass token (Enter key, other buttons) starts the
       // challenge instead and submits once it passes.
       form.addEventListener('submit', function (e) {
-        if (hidden && hidden.value) { return; }
+        if (hidden && hidden.value) { pending = true; return; }
         e.preventDefault();
         e.stopImmediatePropagation();
         wantSubmit = true;
@@ -106,21 +117,22 @@
       // The AJAX response kept the visitor on the page: the pass token has
       // been used, so get a new server token for the next attempt.
       if (window.jQuery) {
-        window.jQuery(document).ajaxComplete(function (ev, xhr) {
+        window.jQuery(document).ajaxComplete(function (ev, xhr, opts) {
           if (!pending) { return; }
+          if (opts && opts.type && String(opts.type).toUpperCase() !== 'POST') { return; }
           pending = false;
           var j = xhr ? xhr.responseJSON : null;
           if (j && j.redirect) { return; }
+          // The pass token has been used: drop it and restart the widget
+          // with a fresh server token.
           if (hidden) { hidden.value = ''; }
           var sep = refreshUrl.indexOf('?') === -1 ? '?' : '&';
           fetch(refreshUrl + sep + 'action=' + encodeURIComponent(cfg.action), { credentials: 'same-origin', cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (t) {
-              if (!t || !t.server_token) { return; }
-              inst.reset();
-              inst.setServerToken(t.server_token);
+              restart(t && t.server_token ? t.server_token : '');
             })
-            .catch(function (e) { console.error('[captchala] token refresh failed', e); });
+            .catch(function (e) { console.error('[captchala] token refresh failed', e); restart(''); });
         });
       }
     }, function (e) { console.error('[captchala] loader error', e); });
